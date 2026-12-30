@@ -13,6 +13,7 @@ vte = "0.13"
 
 [profile.release]
 lto = true
+panic = "abort"
 codegen-units = 1
 strip = true
 opt-level = 3

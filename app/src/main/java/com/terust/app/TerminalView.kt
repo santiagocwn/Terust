@@ -30,7 +30,13 @@ class TerminalView(
     private var frame: IntArray? = null
     private var offset = 0
     private var redraw = false
-    private var ctrl = false
+    private var ctrlHeld = false
+    var ctrl = false
+        set(value) {
+            field = value
+            onCtrlChange(value)
+        }
+    var onCtrlChange: (Boolean) -> Unit = {}
     private var scrolled = 0f
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -110,21 +116,22 @@ class TerminalView(
 
     override fun onTouchEvent(event: MotionEvent) = gestures.onTouchEvent(event)
 
-    private fun send(text: String) {
+    fun send(text: String) {
         if (handle == 0L || text.isEmpty()) return
         var out = text.replace('\n', '\r')
-        if (ctrl) {
+        if (ctrl || ctrlHeld) {
             val first = out[0].uppercaseChar()
             if (first in '@'..'_') out = (first.code and 31).toChar() + out.substring(1)
         }
         Native.write(handle, out.toByteArray())
+        if (ctrl) ctrl = false
         offset = 0
         redraw = true
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            ctrl = true
+            ctrlHeld = true
             return true
         }
         val sequence = when (keyCode) {
@@ -144,7 +151,7 @@ class TerminalView(
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return super.onKeyUp(keyCode, event)
-        ctrl = false
+        ctrlHeld = false
         return true
     }
 

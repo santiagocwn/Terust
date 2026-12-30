@@ -37,6 +37,7 @@ pub fn spawn(shell: &str, home: &str, cols: u16, rows: u16) -> io::Result<(File,
         .current_dir(home)
         .env("HOME", home)
         .env("TERM", "xterm-256color")
+        .env("ENV", format!("{home}/.mkshrc"))
         .stdin(Stdio::from(slave.try_clone()?))
         .stdout(Stdio::from(slave.try_clone()?))
         .stderr(Stdio::from(slave));
