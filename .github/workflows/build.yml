@@ -5,6 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: bash scripts/fetch.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

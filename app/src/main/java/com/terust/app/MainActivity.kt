@@ -1,8 +1,10 @@
 package com.terust.app
 
 import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import android.widget.LinearLayout
+import android.widget.Toast
 import java.io.File
 import java.io.IOException
 
@@ -23,13 +25,28 @@ class MainActivity : Activity() {
     }
 
     private fun writeShellConfig() {
-        val config = File(filesDir, ".mkshrc")
-        if (config.exists()) return
         try {
-            config.writeText("PS1='\${PWD##*/} \$ '\n")
+            val abi = Build.SUPPORTED_ABIS.first()
+            val lib = File(filesDir, "lib").apply { mkdirs() }
+            for (name in listOf("libtalloc.so.2", "libandroid-shmem.so")) {
+                copyAsset("$abi/$name", File(lib, name))
+            }
+            if (!File(filesDir, "rootfs").isDirectory) {
+                copyAsset("$abi/rootfs.bin", File(filesDir, "rootfs.bin"))
+            }
+            copyAsset("linux.sh", File(filesDir, "linux.sh"))
+            File(filesDir, ".mkshrc").writeText(
+                "PS1='\${PWD##*/} \$ '\nNATIVE='${applicationInfo.nativeLibraryDir}'\n. \"\$HOME/linux.sh\"\n",
+            )
         } catch (e: IOException) {
-            config.delete()
+            Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun copyAsset(name: String, target: File) {
+        val temp = File(target.path + ".tmp")
+        assets.open(name).use { input -> temp.outputStream().use { input.copyTo(it) } }
+        if (!temp.renameTo(target)) throw IOException(target.name)
     }
 
     override fun onDestroy() {

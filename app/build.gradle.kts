@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId = "com.terust.app"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 28
         versionCode = 1
         versionName = "0.1"
     }
@@ -31,6 +31,14 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

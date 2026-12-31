@@ -21,6 +21,7 @@ pub struct Term {
     pub rows: usize,
     pub x: usize,
     pub y: usize,
+    saved: (usize, usize),
     fg: u32,
     screen: VecDeque<Vec<Cell>>,
     history: VecDeque<Vec<Cell>>,
@@ -29,7 +30,7 @@ pub struct Term {
 impl Term {
     pub fn new(cols: usize, rows: usize) -> Self {
         let screen = (0..rows).map(|_| vec![BLANK; cols]).collect();
-        Term { cols, rows, x: 0, y: 0, fg: FG, screen, history: VecDeque::new() }
+        Term { cols, rows, x: 0, y: 0, saved: (0, 0), fg: FG, screen, history: VecDeque::new() }
     }
 
     pub fn resize(&mut self, cols: usize, rows: usize) {
@@ -85,6 +86,11 @@ impl Term {
         self.screen[row][from.min(to)..to].fill(BLANK);
     }
 
+    fn restore(&mut self) {
+        self.x = self.saved.0.min(self.cols - 1);
+        self.y = self.saved.1.min(self.rows - 1);
+    }
+
     fn sgr(&mut self, params: &Params) {
         let mut iter = params.iter();
         while let Some(p) = iter.next() {
@@ -124,6 +130,14 @@ impl Perform for Term {
             9 => self.x = ((self.x / 8 + 1) * 8).min(self.cols - 1),
             10..=12 => self.newline(),
             13 => self.x = 0,
+            _ => {}
+        }
+    }
+
+    fn esc_dispatch(&mut self, inter: &[u8], _ignore: bool, byte: u8) {
+        match (inter.is_empty(), byte) {
+            (true, b'7') => self.saved = (self.x, self.y),
+            (true, b'8') => self.restore(),
             _ => {}
         }
     }
@@ -180,6 +194,8 @@ impl Perform for Term {
                 self.erase(y, x, x + n);
             }
             'm' => self.sgr(params),
+            's' => self.saved = (x, y),
+            'u' => self.restore(),
             _ => {}
         }
     }
