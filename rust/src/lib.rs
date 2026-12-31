@@ -141,7 +141,7 @@ pub extern "system" fn Java_com_terust_app_Native_isClosed(
 pub extern "system" fn Java_com_terust_app_Native_stop(_: JNIEnv, _: JClass, handle: jlong) {
     if handle != 0 {
         let mut s = unsafe { Box::from_raw(handle as *mut Session) };
-        let _ = s.child.kill();
+        unsafe { libc::kill(-(s.child.id() as libc::pid_t), libc::SIGKILL) };
         let _ = s.child.wait();
     }
 }

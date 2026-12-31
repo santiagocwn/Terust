@@ -1,15 +1,16 @@
 ROOT="$HOME/rootfs"
 if [ ! -d "$ROOT" ]; then
-    rm -rf "$ROOT.tmp"
-    mkdir -p "$ROOT.tmp" &&
-        /system/bin/tar -xzf "$HOME/rootfs.bin" -C "$ROOT.tmp" &&
-        mv "$ROOT.tmp" "$ROOT" &&
+    rm -rf "$ROOT.tmp.$$"
+    mkdir -p "$ROOT.tmp.$$" &&
+        /system/bin/tar -xzf "$HOME/rootfs.bin" -C "$ROOT.tmp.$$" &&
+        mv "$ROOT.tmp.$$" "$ROOT" &&
         printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$ROOT/etc/resolv.conf" &&
         printf "PS1='\\\\w \\$ '\n" > "$ROOT/root/.profile" &&
         rm -f "$HOME/rootfs.bin"
 fi
 if [ -d "$ROOT" ]; then
-    mkdir -p "$HOME/tmp"
+    mkdir -p "$HOME/tmp" "$ROOT/usr/local/bin"
+    cp "$HOME/pkg" "$ROOT/usr/local/bin/pkg" && chmod 755 "$ROOT/usr/local/bin/pkg"
     export PROOT_TMP_DIR="$HOME/tmp" PROOT_LOADER="$NATIVE/libloader.so" LD_LIBRARY_PATH="$HOME/lib"
     [ -f "$NATIVE/libloader32.so" ] && export PROOT_LOADER_32="$NATIVE/libloader32.so"
     STORAGE=""

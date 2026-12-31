@@ -1,8 +1,5 @@
 package com.terust.app
 
-import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -36,7 +33,7 @@ class TerminalView(
             onAltChange(value)
         }
     var onAltChange: (Boolean) -> Unit = {}
-    private var handle = 0L
+    private val handle get() = Sessions.current
     private var frame: IntArray? = null
     private var offset = 0
     private var redraw = false
@@ -85,20 +82,7 @@ class TerminalView(
         }
     })
 
-    private fun showMenu() {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        AlertDialog.Builder(context)
-            .setItems(arrayOf("Copiar pantalla", "Pegar")) { _, which ->
-                if (which == 0) {
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Terust", screenText()))
-                } else {
-                    clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { send(it.toString()) }
-                }
-            }
-            .show()
-    }
-
-    private fun screenText(): String {
+    fun screenText(): String {
         val data = frame ?: return ""
         val cols = data[0]
         return (0 until data[1]).joinToString("\n") { row ->
@@ -110,13 +94,18 @@ class TerminalView(
 
     private val poll = object : Runnable {
         override fun run() {
-            if (handle == 0L) return
+            if (handle == 0L) return onExit()
             Native.snapshot(handle, offset, redraw)?.let {
                 frame = it
                 invalidate()
             }
             redraw = false
-            if (Native.isClosed(handle)) onExit() else postDelayed(this, 16)
+            if (Native.isClosed(handle)) {
+                Sessions.closeCurrent()
+                refresh()
+            } else {
+                postDelayed(this, 16)
+            }
         }
     }
 
@@ -126,15 +115,25 @@ class TerminalView(
         setBackgroundColor(Color.BLACK)
     }
 
+    private val cols get() = (width / cellWidth).toInt().coerceAtLeast(2)
+    private val rows get() = (height / cellHeight).toInt().coerceAtLeast(2)
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val cols = (w / cellWidth).toInt().coerceAtLeast(2)
-        val rows = (h / cellHeight).toInt().coerceAtLeast(2)
-        if (handle != 0L) {
-            Native.resize(handle, cols, rows)
-            return
-        }
-        handle = Native.start("/system/bin/sh", home, cols, rows)
-        if (handle == 0L) onExit() else post(poll)
+        if (Sessions.count == 0 && !Sessions.create(home, cols, rows)) onExit() else refresh()
+    }
+
+    fun newSession() {
+        if (Sessions.create(home, cols, rows)) refresh()
+    }
+
+    fun refresh() {
+        removeCallbacks(poll)
+        offset = 0
+        frame = null
+        redraw = true
+        if (handle != 0L) Native.resize(handle, cols, rows)
+        invalidate()
+        post(poll)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -234,7 +233,5 @@ class TerminalView(
 
     fun close() {
         removeCallbacks(poll)
-        if (handle != 0L) Native.stop(handle)
-        handle = 0L
     }
 }

@@ -2,6 +2,7 @@ package com.terust.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,7 +18,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         requestStorage()
         writeShellConfig()
-        terminal = TerminalView(this, filesDir.absolutePath) { finish() }
+        terminal = TerminalView(this, filesDir.absolutePath) {
+            stopService(Intent(this, KeepAliveService::class.java))
+            finishAndRemoveTask()
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(terminal, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -25,6 +29,7 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         terminal.requestFocus()
+        startForegroundService(Intent(this, KeepAliveService::class.java))
     }
 
     private fun requestStorage() {
@@ -45,6 +50,7 @@ class MainActivity : Activity() {
                 copyAsset("$abi/rootfs.bin", File(filesDir, "rootfs.bin"))
             }
             copyAsset("linux.sh", File(filesDir, "linux.sh"))
+            copyAsset("pkg", File(filesDir, "pkg"))
             File(filesDir, ".mkshrc").writeText(
                 "PS1='\${PWD##*/} \$ '\nNATIVE='${applicationInfo.nativeLibraryDir}'\n. \"\$HOME/linux.sh\"\n",
             )
