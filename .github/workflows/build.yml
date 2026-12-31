@@ -6,6 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/fetch.sh
+      - run: bash scripts/fetch.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
