@@ -1,4 +1,5 @@
 mod pty;
+mod screen;
 mod term;
 
 use jni::objects::{JByteArray, JClass, JString};
@@ -34,6 +35,7 @@ fn create(shell: &str, home: &str, cols: u16, rows: u16) -> std::io::Result<Sess
         closed: AtomicBool::new(false),
     });
     let output = shared.clone();
+    let mut writer = master.try_clone()?;
     thread::spawn(move || {
         let mut parser = vte::Parser::new();
         let mut buffer = [0u8; 8192];
@@ -43,6 +45,11 @@ fn create(shell: &str, home: &str, cols: u16, rows: u16) -> std::io::Result<Sess
                 parser.advance(&mut *term, byte);
             }
             output.dirty.store(true, Ordering::Release);
+            let reply = std::mem::take(&mut term.reply);
+            drop(term);
+            if !reply.is_empty() && writer.write_all(&reply).is_err() {
+                break;
+            }
         }
         output.closed.store(true, Ordering::Release);
     });
@@ -113,6 +120,7 @@ pub extern "system" fn Java_com_terust_app_Native_snapshot(
             let cell = line.get(col);
             data.push(cell.map_or(32, |c| c.ch as jint));
             data.push(cell.map_or(0, |c| c.fg as jint));
+            data.push(cell.map_or(0, |c| c.bg as jint));
         }
     }
     let Ok(array) = env.new_int_array(data.len() as jint) else { return null_mut() };

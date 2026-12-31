@@ -12,8 +12,10 @@ if [ -d "$ROOT" ]; then
     mkdir -p "$HOME/tmp"
     export PROOT_TMP_DIR="$HOME/tmp" PROOT_LOADER="$NATIVE/libloader.so" LD_LIBRARY_PATH="$HOME/lib"
     [ -f "$NATIVE/libloader32.so" ] && export PROOT_LOADER_32="$NATIVE/libloader32.so"
+    STORAGE=""
+    [ -r /storage/emulated/0 ] && STORAGE="-b /storage -b /storage/emulated/0:/sdcard"
     "$NATIVE/libproot.so" -0 --link2symlink --kill-on-exit -r "$ROOT" \
-        -b /dev -b /proc -b /sys -w /root \
+        -b /dev -b /proc -b /sys $STORAGE -w /root \
         /usr/bin/env -i HOME=/root TERM=xterm-256color LANG=C.UTF-8 \
         PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
         /bin/sh -l && exit

@@ -12,9 +12,10 @@ const PALETTE: [u32; 16] = [
 pub struct Cell {
     pub ch: char,
     pub fg: u32,
+    pub bg: u32,
 }
 
-const BLANK: Cell = Cell { ch: ' ', fg: FG };
+pub(crate) const BLANK: Cell = Cell { ch: ' ', fg: FG, bg: 0 };
 
 pub struct Term {
     pub cols: usize,
@@ -23,14 +24,20 @@ pub struct Term {
     pub y: usize,
     saved: (usize, usize),
     fg: u32,
-    screen: VecDeque<Vec<Cell>>,
+    bg: u32,
+    reverse: bool,
+    pub(crate) top: usize,
+    pub(crate) bottom: usize,
+    pub(crate) main: Option<(VecDeque<Vec<Cell>>, usize, usize)>,
+    pub reply: Vec<u8>,
+    pub(crate) screen: VecDeque<Vec<Cell>>,
     history: VecDeque<Vec<Cell>>,
 }
 
 impl Term {
     pub fn new(cols: usize, rows: usize) -> Self {
         let screen = (0..rows).map(|_| vec![BLANK; cols]).collect();
-        Term { cols, rows, x: 0, y: 0, saved: (0, 0), fg: FG, screen, history: VecDeque::new() }
+        Term { cols, rows, x: 0, y: 0, saved: (0, 0), fg: FG, bg: 0, reverse: false, top: 0, bottom: rows - 1, main: None, reply: Vec::new(), screen, history: VecDeque::new() }
     }
 
     pub fn resize(&mut self, cols: usize, rows: usize) {
@@ -45,6 +52,14 @@ impl Term {
         }
         self.screen.resize_with(rows, || vec![BLANK; cols]);
         self.screen.iter_mut().for_each(|l| l.resize(cols, BLANK));
+        if let Some((main, x, y)) = self.main.as_mut() {
+            main.resize_with(rows, || vec![BLANK; cols]);
+            main.iter_mut().for_each(|l| l.resize(cols, BLANK));
+            *x = (*x).min(cols - 1);
+            *y = (*y).min(rows - 1);
+        }
+        self.top = 0;
+        self.bottom = rows - 1;
         self.cols = cols;
         self.rows = rows;
         self.x = self.x.min(cols - 1);
@@ -63,7 +78,7 @@ impl Term {
         }
     }
 
-    fn push_history(&mut self, line: Vec<Cell>) {
+    pub(crate) fn push_history(&mut self, line: Vec<Cell>) {
         if self.history.len() == HISTORY {
             self.history.pop_front();
         }
@@ -71,17 +86,14 @@ impl Term {
     }
 
     fn newline(&mut self) {
-        if self.y + 1 < self.rows {
+        if self.y == self.bottom {
+            self.scroll_up(self.top, 1);
+        } else if self.y + 1 < self.rows {
             self.y += 1;
-            return;
         }
-        if let Some(line) = self.screen.pop_front() {
-            self.push_history(line);
-        }
-        self.screen.push_back(vec![BLANK; self.cols]);
     }
 
-    fn erase(&mut self, row: usize, from: usize, to: usize) {
+    pub(crate) fn erase(&mut self, row: usize, from: usize, to: usize) {
         let to = to.min(self.cols);
         self.screen[row][from.min(to)..to].fill(BLANK);
     }
@@ -95,9 +107,15 @@ impl Term {
         let mut iter = params.iter();
         while let Some(p) = iter.next() {
             match p[0] {
-                0 | 39 => self.fg = FG,
+                0 => (self.fg, self.bg, self.reverse) = (FG, 0, false),
+                7 => self.reverse = true,
+                27 => self.reverse = false,
+                39 => self.fg = FG,
+                49 => self.bg = 0,
                 n @ 30..=37 => self.fg = PALETTE[(n - 30) as usize],
                 n @ 90..=97 => self.fg = PALETTE[(n - 82) as usize],
+                n @ 40..=47 => self.bg = PALETTE[(n - 40) as usize],
+                n @ 100..=107 => self.bg = PALETTE[(n - 92) as usize],
                 38 | 48 => {
                     let skip = match iter.next().map(|m| m[0]) {
                         Some(5) => 1,
@@ -120,7 +138,12 @@ impl Perform for Term {
             self.x = 0;
             self.newline();
         }
-        self.screen[self.y][self.x] = Cell { ch, fg: self.fg };
+        let (fg, bg) = if self.reverse {
+            (if self.bg == 0 { 0xFF000000 } else { self.bg }, self.fg)
+        } else {
+            (self.fg, self.bg)
+        };
+        self.screen[self.y][self.x] = Cell { ch, fg, bg };
         self.x += 1;
     }
 
@@ -138,16 +161,18 @@ impl Perform for Term {
         match (inter.is_empty(), byte) {
             (true, b'7') => self.saved = (self.x, self.y),
             (true, b'8') => self.restore(),
+            (true, b'M') if self.y == self.top => self.scroll_down(self.top, 1),
+            (true, b'M') => self.y = self.y.saturating_sub(1),
             _ => {}
         }
     }
 
     fn csi_dispatch(&mut self, params: &Params, inter: &[u8], _ignore: bool, action: char) {
         if !inter.is_empty() {
-            if action == 'h' && params.iter().any(|p| p[0] == 1049) {
-                (0..self.rows).for_each(|r| self.erase(r, 0, self.cols));
-                self.x = 0;
-                self.y = 0;
+            if inter == b"?" && (action == 'h' || action == 'l') {
+                if params.iter().any(|p| matches!(p[0], 47 | 1047 | 1049)) {
+                    self.alternate(action == 'h');
+                }
             }
             return;
         }
@@ -194,6 +219,13 @@ impl Perform for Term {
                 self.erase(y, x, x + n);
             }
             'm' => self.sgr(params),
+            'L' if y >= self.top && y <= self.bottom => self.scroll_down(y, n),
+            'M' if y >= self.top && y <= self.bottom => self.scroll_up(y, n),
+            'S' => self.scroll_up(self.top, n),
+            'T' => self.scroll_down(self.top, n),
+            'X' => self.erase(y, x, x + n),
+            'r' => self.region(a, b),
+            'n' => self.report(a),
             's' => self.saved = (x, y),
             'u' => self.restore(),
             _ => {}

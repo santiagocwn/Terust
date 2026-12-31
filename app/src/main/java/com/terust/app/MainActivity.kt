@@ -1,6 +1,8 @@
 package com.terust.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.LinearLayout
@@ -13,6 +15,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestStorage()
         writeShellConfig()
         terminal = TerminalView(this, filesDir.absolutePath) { finish() }
         val root = LinearLayout(this).apply {
@@ -22,6 +25,13 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         terminal.requestFocus()
+    }
+
+    private fun requestStorage() {
+        val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(permission), 1)
+        }
     }
 
     private fun writeShellConfig() {
