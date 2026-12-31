@@ -1,9 +1,10 @@
 mod pty;
 mod screen;
+mod style;
 mod term;
 
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jint, jintArray, jlong};
+use jni::sys::{jint, jintArray, jlong, jstring};
 use jni::JNIEnv;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -128,6 +129,23 @@ pub extern "system" fn Java_com_terust_app_Native_snapshot(
         return null_mut();
     }
     array.into_raw()
+}
+
+fn java_string(env: &mut JNIEnv, value: Option<String>) -> jstring {
+    value.and_then(|v| env.new_string(v).ok()).map_or(null_mut(), |v| v.into_raw())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terust_app_Native_text(mut env: JNIEnv, _: JClass, handle: jlong) -> jstring {
+    let text = unsafe { session(handle) }.and_then(|s| s.shared.term.lock().ok().map(|t| t.text()));
+    java_string(&mut env, text)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terust_app_Native_event(mut env: JNIEnv, _: JClass, handle: jlong) -> jstring {
+    let event = unsafe { session(handle) }
+        .and_then(|s| s.shared.term.lock().ok().and_then(|mut t| t.events.pop_front()));
+    java_string(&mut env, event)
 }
 
 #[no_mangle]

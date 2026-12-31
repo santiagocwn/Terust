@@ -82,16 +82,6 @@ class TerminalView(
         }
     })
 
-    fun screenText(): String {
-        val data = frame ?: return ""
-        val cols = data[0]
-        return (0 until data[1]).joinToString("\n") { row ->
-            buildString {
-                for (col in 0 until cols) appendCodePoint(data[5 + (row * cols + col) * 3])
-            }.trimEnd()
-        }.trimEnd()
-    }
-
     private val poll = object : Runnable {
         override fun run() {
             if (handle == 0L) return onExit()
@@ -100,6 +90,7 @@ class TerminalView(
                 invalidate()
             }
             redraw = false
+            Native.event(handle)?.let { handleEvent(it) }
             if (Native.isClosed(handle)) {
                 Sessions.closeCurrent()
                 refresh()
@@ -149,7 +140,7 @@ class TerminalView(
                     paint.color = data[i + 2]
                     canvas.drawRect(col * cellWidth, top, (col + 1) * cellWidth, top + cellHeight, paint)
                 }
-                if (code != 32) {
+                if (code != 32 && code != 0) {
                     paint.color = data[i + 1]
                     val length = Character.toChars(code, chars, 0)
                     canvas.drawText(chars, 0, length, col * cellWidth, top - paint.ascent(), paint)

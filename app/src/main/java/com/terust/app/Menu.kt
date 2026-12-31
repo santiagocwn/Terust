@@ -33,7 +33,7 @@ private fun TerminalView.service(action: String?) {
 
 private fun TerminalView.showText() {
     val view = TextView(context).apply {
-        text = screenText()
+        text = Native.text(Sessions.current).orEmpty()
         typeface = android.graphics.Typeface.MONOSPACE
         setTextIsSelectable(true)
         setPadding(32, 32, 32, 32)

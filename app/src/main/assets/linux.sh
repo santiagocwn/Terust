@@ -13,6 +13,10 @@ if [ -d "$ROOT" ]; then
     cp "$HOME/pkg" "$ROOT/usr/local/bin/pkg" && chmod 755 "$ROOT/usr/local/bin/pkg"
     export PROOT_TMP_DIR="$HOME/tmp" PROOT_LOADER="$NATIVE/libloader.so" LD_LIBRARY_PATH="$HOME/lib"
     [ -f "$NATIVE/libloader32.so" ] && export PROOT_LOADER_32="$NATIVE/libloader32.so"
+    for kind in toast clip vibrate notify; do
+        printf '#!/bin/sh\nprintf "\\033]777;%s;%%s\\007" "$(printf %%s "$*" | tr -d "\\000-\\037;")" > /dev/tty\n' "$kind" > "$ROOT/usr/local/bin/terust-$kind"
+        chmod 755 "$ROOT/usr/local/bin/terust-$kind"
+    done
     STORAGE=""
     [ -r /storage/emulated/0 ] && STORAGE="-b /storage -b /storage/emulated/0:/sdcard"
     "$NATIVE/libproot.so" -0 --link2symlink --kill-on-exit -r "$ROOT" \

@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
+use unicode_width::UnicodeWidthChar;
 use vte::{Params, Perform};
 
 const HISTORY: usize = 2000;
-const FG: u32 = 0xFFE0E0E0;
-const PALETTE: [u32; 16] = [
+pub(crate) const FG: u32 = 0xFFE0E0E0;
+pub(crate) const PALETTE: [u32; 16] = [
     0xFF000000, 0xFFCD3131, 0xFF0DBC79, 0xFFE5E510, 0xFF2472C8, 0xFFBC3FBC, 0xFF11A8CD, 0xFFE5E5E5,
     0xFF666666, 0xFFF14C4C, 0xFF23D18B, 0xFFF5F543, 0xFF3B8EEA, 0xFFD670D6, 0xFF29B8DB, 0xFFFFFFFF,
 ];
@@ -23,9 +24,10 @@ pub struct Term {
     pub x: usize,
     pub y: usize,
     saved: (usize, usize),
-    fg: u32,
-    bg: u32,
-    reverse: bool,
+    pub(crate) fg: u32,
+    pub(crate) bg: u32,
+    pub(crate) reverse: bool,
+    pub events: VecDeque<String>,
     pub(crate) top: usize,
     pub(crate) bottom: usize,
     pub(crate) main: Option<(VecDeque<Vec<Cell>>, usize, usize)>,
@@ -37,7 +39,7 @@ pub struct Term {
 impl Term {
     pub fn new(cols: usize, rows: usize) -> Self {
         let screen = (0..rows).map(|_| vec![BLANK; cols]).collect();
-        Term { cols, rows, x: 0, y: 0, saved: (0, 0), fg: FG, bg: 0, reverse: false, top: 0, bottom: rows - 1, main: None, reply: Vec::new(), screen, history: VecDeque::new() }
+        Term { cols, rows, x: 0, y: 0, saved: (0, 0), fg: FG, bg: 0, reverse: false, top: 0, bottom: rows - 1, main: None, reply: Vec::new(), events: VecDeque::new(), screen, history: VecDeque::new() }
     }
 
     pub fn resize(&mut self, cols: usize, rows: usize) {
@@ -64,6 +66,14 @@ impl Term {
         self.rows = rows;
         self.x = self.x.min(cols - 1);
         self.y = self.y.min(rows - 1);
+    }
+
+    pub fn text(&self) -> String {
+        let lines: Vec<String> = self.history.iter().chain(&self.screen).map(|line| {
+            let text: String = line.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect();
+            text.trim_end().to_owned()
+        }).collect();
+        lines.join("\n").trim_end().to_owned()
     }
 
     pub fn history_len(&self) -> usize {
@@ -102,39 +112,15 @@ impl Term {
         self.x = self.saved.0.min(self.cols - 1);
         self.y = self.saved.1.min(self.rows - 1);
     }
-
-    fn sgr(&mut self, params: &Params) {
-        let mut iter = params.iter();
-        while let Some(p) = iter.next() {
-            match p[0] {
-                0 => (self.fg, self.bg, self.reverse) = (FG, 0, false),
-                7 => self.reverse = true,
-                27 => self.reverse = false,
-                39 => self.fg = FG,
-                49 => self.bg = 0,
-                n @ 30..=37 => self.fg = PALETTE[(n - 30) as usize],
-                n @ 90..=97 => self.fg = PALETTE[(n - 82) as usize],
-                n @ 40..=47 => self.bg = PALETTE[(n - 40) as usize],
-                n @ 100..=107 => self.bg = PALETTE[(n - 92) as usize],
-                38 | 48 => {
-                    let skip = match iter.next().map(|m| m[0]) {
-                        Some(5) => 1,
-                        Some(2) => 3,
-                        _ => 0,
-                    };
-                    for _ in 0..skip {
-                        iter.next();
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
 }
 
 impl Perform for Term {
     fn print(&mut self, ch: char) {
-        if self.x >= self.cols {
+        let width = ch.width().unwrap_or(0);
+        if width == 0 {
+            return;
+        }
+        if self.x + width > self.cols {
             self.x = 0;
             self.newline();
         }
@@ -144,7 +130,19 @@ impl Perform for Term {
             (self.fg, self.bg)
         };
         self.screen[self.y][self.x] = Cell { ch, fg, bg };
-        self.x += 1;
+        if width == 2 {
+            self.screen[self.y][self.x + 1] = Cell { ch: '\0', fg, bg };
+        }
+        self.x += width;
+    }
+
+    fn osc_dispatch(&mut self, params: &[&[u8]], _bell: bool) {
+        if let [b"777", kind, value] = params {
+            if self.events.len() < 16 && value.len() <= 4096 {
+                let event = format!("{}\t{}", String::from_utf8_lossy(kind), String::from_utf8_lossy(value));
+                self.events.push_back(event);
+            }
+        }
     }
 
     fn execute(&mut self, byte: u8) {
