@@ -51,6 +51,10 @@ class MainActivity : Activity() {
             }
             copyAsset("linux.sh", File(filesDir, "linux.sh"))
             copyAsset("pkg", File(filesDir, "pkg"))
+            copyAsset("termux.sh", File(filesDir, "termux.sh"))
+            if (!File(filesDir, "termux/usr").isDirectory) {
+                copyAsset("$abi/termux.bin", File(filesDir, "termux.bin"))
+            }
             File(filesDir, ".mkshrc").writeText(
                 "PS1='\${PWD##*/} \$ '\nNATIVE='${applicationInfo.nativeLibraryDir}'\n. \"\$HOME/linux.sh\"\n",
             )

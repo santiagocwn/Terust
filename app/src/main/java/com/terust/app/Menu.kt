@@ -8,7 +8,7 @@ import android.widget.TextView
 
 fun TerminalView.showMenu() {
     val items = arrayOf(
-        "Copiar texto", "Pegar", "Nueva sesión", "Cambiar sesión", "Cerrar sesión", "Mantener activo", "Salir",
+        "Copiar texto", "Pegar", "Nueva sesión", "Cambiar sesión", "Cerrar sesión", "Mantener activo", "Salir", "Sesión Termux",
     )
     AlertDialog.Builder(context).setItems(items) { _, which ->
         when (which) {
@@ -23,6 +23,10 @@ fun TerminalView.showMenu() {
             }
             5 -> service(KeepAliveService.WAKE)
             6 -> service(KeepAliveService.EXIT)
+            7 -> {
+                java.io.File(context.filesDir, ".next_termux").createNewFile()
+                newSession()
+            }
         }
     }.show()
 }

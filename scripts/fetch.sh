@@ -38,6 +38,8 @@ fetch_abi() {
     get "$ALPINE/$alpine/$file.sha256" "$dir/$file.sha256"
     (cd "$dir" && sha256sum -c "$file.sha256")
     cp "$dir/$file" "$assets/rootfs.bin"
+    get "https://github.com/termux/termux-packages/releases/latest/download/bootstrap-$deb.zip" "$assets/termux.bin"
+    unzip -tq "$assets/termux.bin"
 }
 
 fetch_abi armeabi-v7a arm armv7

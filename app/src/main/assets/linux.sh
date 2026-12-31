@@ -1,3 +1,7 @@
+if [ -f "$HOME/.next_termux" ]; then
+    rm -f "$HOME/.next_termux"
+    . "$HOME/termux.sh"
+fi
 ROOT="$HOME/rootfs"
 if [ ! -d "$ROOT" ]; then
     rm -rf "$ROOT.tmp.$$"
