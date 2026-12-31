@@ -15,7 +15,8 @@ if [ ! -d "$T/usr" ]; then
         rm -f "$HOME/termux.bin"
 fi
 if [ -d "$T/usr" ]; then
-    mkdir -p "$HOME/tmp"
+    mkdir -p "$HOME/tmp" "$T/home/storage"
+    [ -e "$T/home/storage/shared" ] || ln -s /storage/emulated/0 "$T/home/storage/shared"
     export PROOT_TMP_DIR="$HOME/tmp" PROOT_LOADER="$NATIVE/libloader.so" LD_LIBRARY_PATH="$HOME/lib"
     [ -f "$NATIVE/libloader32.so" ] && export PROOT_LOADER_32="$NATIVE/libloader32.so"
     "$NATIVE/libproot.so" --link2symlink --kill-on-exit -b "$T:$P" -w "$P/home" \

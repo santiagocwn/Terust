@@ -12,5 +12,4 @@ object Native {
     external fun isClosed(handle: Long): Boolean
     external fun stop(handle: Long)
     external fun text(handle: Long): String?
-    external fun event(handle: Long): String?
 }

@@ -90,7 +90,6 @@ class TerminalView(
                 invalidate()
             }
             redraw = false
-            Native.event(handle)?.let { handleEvent(it) }
             if (Native.isClosed(handle)) {
                 Sessions.closeCurrent()
                 refresh()
